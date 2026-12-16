@@ -18,6 +18,7 @@ jobs:
       - name: Scan commits, changes and PR body
         env:
           VIBEGUARD_POLICY: __VIBEGUARD_POLICY__
+          VIBEGUARD_LABEL: "__VIBEGUARD_LABEL__"
           VIBEGUARD_REPORT: ${{ runner.temp }}/vibeguard-report.md
           VIBEGUARD_PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -36,6 +37,11 @@ jobs:
             else
               curl -sf -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
                 -d "{\"body\": $(cat "$VIBEGUARD_REPORT.json")}" "$API/issues/$PR_NUMBER/comments" >/dev/null
+            fi
+            if [ -n "$VIBEGUARD_LABEL" ]; then
+              curl -sf -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+                -d "{\"labels\": [\"$VIBEGUARD_LABEL\"]}" "$API/issues/$PR_NUMBER/labels" >/dev/null ||
+                echo "vibeguard: could not add the label (does it exist?)"
             fi
             if [ "$VIBEGUARD_POLICY" = ban ]; then
               curl -sf -X PATCH -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \

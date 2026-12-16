@@ -22,6 +22,7 @@ jobs:
       - name: Scan commits, changes and PR body
         env:
           VIBEGUARD_POLICY: __VIBEGUARD_POLICY__
+          VIBEGUARD_LABEL: "__VIBEGUARD_LABEL__"
           VIBEGUARD_REPORT: ${{ runner.temp }}/vibeguard-report.md
           VIBEGUARD_PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
@@ -39,6 +40,10 @@ jobs:
               gh api -X PATCH "repos/$REPO/issues/comments/$id" -F body=@"$VIBEGUARD_REPORT" >/dev/null
             else
               gh pr comment "$PR_URL" --body-file "$VIBEGUARD_REPORT"
+            fi
+            if [ -n "$VIBEGUARD_LABEL" ]; then
+              gh pr edit "$PR_URL" --add-label "$VIBEGUARD_LABEL" ||
+                echo "vibeguard: could not add the label (does it exist?)"
             fi
             if [ "$VIBEGUARD_POLICY" = ban ]; then
               gh pr close "$PR_URL"

@@ -232,6 +232,24 @@ case "$CI_CHOICE" in
     *) CI_TEMPLATE=''; CI_DEST='' ;;
 esac
 
+CI_LABEL=''
+if [ -n "$CI_TEMPLATE" ] && [ "$CI_CHOICE" != 6 ]; then
+    printf "\nAdd a label to pull requests flagged as vibecoded?\n  1) No\n  2) Yes\n> "
+    IFS= read -r LABEL_ANSWER || LABEL_ANSWER=1
+    if [ "$LABEL_ANSWER" = 2 ]; then
+        printf "Label name (default: vibecoded):\n> "
+        IFS= read -r CI_LABEL || CI_LABEL=''
+        CI_LABEL="${CI_LABEL#"${CI_LABEL%%[![:space:]]*}"}"
+        CI_LABEL="${CI_LABEL%"${CI_LABEL##*[![:space:]]}"}"
+        if [ -z "$CI_LABEL" ]; then
+            CI_LABEL=vibecoded
+        elif [[ "$CI_LABEL" == *[!A-Za-z0-9\ _.:/-]* ]]; then
+            log WARN "Label names may only contain letters, digits, spaces and _ . : / -, using \"vibecoded\""
+            CI_LABEL=vibecoded
+        fi
+    fi
+fi
+
 if [ -n "$CI_TEMPLATE" ]; then
     install_ci_file scan.sh .vibeguard/scan.sh || true
     if install_ci_file "$CI_TEMPLATE" "$CI_DEST"; then
@@ -240,7 +258,7 @@ if [ -n "$CI_TEMPLATE" ]; then
         else
             CI_POLICY=deprioritize
         fi
-        sed -i '' "s|__VIBEGUARD_POLICY__|${CI_POLICY}|g" "$PROJECT_PATH/$CI_DEST"
+        sed -i '' -e "s|__VIBEGUARD_POLICY__|${CI_POLICY}|g" -e "s|__VIBEGUARD_LABEL__|${CI_LABEL}|g" "$PROJECT_PATH/$CI_DEST"
     fi
 
     GH_POLICY_DONE=0
@@ -288,6 +306,31 @@ EOF
         fi
     fi
 
+    GH_LABEL_DONE=0
+    if [ -n "$CI_LABEL" ] && [ "$CI_CHOICE" = 2 ] && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+        GH_LABEL_REPO=$(cd "$PROJECT_PATH" && gh repo view --json nameWithOwner --jq .nameWithOwner 2>/dev/null || true)
+        if [ -n "$GH_LABEL_REPO" ]; then
+            if gh label list --repo "$GH_LABEL_REPO" --search "$CI_LABEL" --json name --jq '.[].name' 2>/dev/null |
+                grep -qixF -- "$CI_LABEL"; then
+                log INFO "The \"$CI_LABEL\" label already exists on $GH_LABEL_REPO"
+                GH_LABEL_DONE=1
+            else
+                printf "\nThe \"%s\" label doesn't exist on %s yet. Create it now with gh?\n" "$CI_LABEL" "$GH_LABEL_REPO"
+                printf "  1) No, I'll do it myself\n  2) Yes, use gh\n> "
+                IFS= read -r GH_LABEL_ANSWER || GH_LABEL_ANSWER=1
+                if [ "$GH_LABEL_ANSWER" = 2 ]; then
+                    if gh label create "$CI_LABEL" --repo "$GH_LABEL_REPO" --color B60205 \
+                        --description "Flagged by Vibeguard as vibecoded" >/dev/null; then
+                        log INFO "Created the \"$CI_LABEL\" label on $GH_LABEL_REPO"
+                        GH_LABEL_DONE=1
+                    else
+                        log WARN "gh could not create the label, create it yourself"
+                    fi
+                fi
+            fi
+        fi
+    fi
+
     log INFO ""
     log INFO "CI setup steps:"
     case "$CI_CHOICE" in
@@ -325,6 +368,9 @@ EOF
             log INFO "     Repository settings > Repository variables, so it can read the PR"
             log INFO "     body, comment, and decline PRs." ;;
     esac
+    if [ -n "$CI_LABEL" ] && [ "$GH_LABEL_DONE" != 1 ] && [ "$CI_CHOICE" != 5 ]; then
+        log INFO "  Create a label named \"$CI_LABEL\" in your repository. It has to exist before it can be applied."
+    fi
 fi
 
 rm -f "$CHOICE_FILE"
