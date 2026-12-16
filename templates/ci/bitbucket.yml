@@ -1,0 +1,44 @@
+# Bitbucket does not expose the PR description to pipelines, and pipelines
+# cannot comment on or decline PRs without credentials. Add a secured
+# repository variable VIBEGUARD_BITBUCKET_TOKEN (a repository access token with
+# pull request read and write scope) to scan the PR body, comment, and decline
+# flagged PRs. Without it only commits and changes are scanned (and the step
+# still fails when policy is "ban").
+clone:
+  depth: full
+
+pipelines:
+  pull-requests:
+    "**":
+      - step:
+          name: Vibeguard
+          script:
+            - export VIBEGUARD_POLICY=__VIBEGUARD_POLICY__
+            - export VIBEGUARD_REPORT=vibeguard-report.md
+            - git fetch origin "+refs/heads/$BITBUCKET_PR_DESTINATION_BRANCH:refs/remotes/origin/$BITBUCKET_PR_DESTINATION_BRANCH"
+            - API="https://api.bitbucket.org/2.0/repositories/$BITBUCKET_REPO_FULL_NAME/pullrequests/$BITBUCKET_PR_ID"
+            - |
+              if [ -n "${VIBEGUARD_BITBUCKET_TOKEN:-}" ]; then
+                VIBEGUARD_PR_BODY=$(curl -sf -H "Authorization: Bearer $VIBEGUARD_BITBUCKET_TOKEN" "$API") \
+                  || echo "vibeguard: could not fetch the PR body, skipping it"
+                export VIBEGUARD_PR_BODY
+              fi
+            - command -v jq >/dev/null || (apt-get update -qq && apt-get install -y -qq jq)
+            - rc=0
+            - sh .vibeguard/scan.sh "origin/$BITBUCKET_PR_DESTINATION_BRANCH" "$BITBUCKET_COMMIT" || rc=$?
+            - |
+              if [ -s "$VIBEGUARD_REPORT" ] && [ -n "${VIBEGUARD_BITBUCKET_TOKEN:-}" ]; then
+                id=$(curl -sf -H "Authorization: Bearer $VIBEGUARD_BITBUCKET_TOKEN" "$API/comments?pagelen=100" |
+                  jq -r '[.values[] | select(.content.raw | contains("vibeguard-report"))] | first | .id // empty' || true)
+                if [ -n "$id" ]; then
+                  curl -sf -X PUT -H "Authorization: Bearer $VIBEGUARD_BITBUCKET_TOKEN" -H "Content-Type: application/json" \
+                    -d "{\"content\": {\"raw\": $(cat "$VIBEGUARD_REPORT.json")}}" "$API/comments/$id" >/dev/null
+                else
+                  curl -sf -X POST -H "Authorization: Bearer $VIBEGUARD_BITBUCKET_TOKEN" -H "Content-Type: application/json" \
+                    -d "{\"content\": {\"raw\": $(cat "$VIBEGUARD_REPORT.json")}}" "$API/comments" >/dev/null
+                fi
+                if [ "$VIBEGUARD_POLICY" = ban ]; then
+                  curl -sf -X POST -H "Authorization: Bearer $VIBEGUARD_BITBUCKET_TOKEN" "$API/decline"
+                fi
+              fi
+            - exit "$rc"

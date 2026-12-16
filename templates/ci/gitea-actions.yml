@@ -1,0 +1,45 @@
+name: Vibeguard
+
+on:
+  pull_request_target:
+    types: [opened, reopened, edited, synchronize]
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Fetch the PR history (read only)
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch origin "+refs/pull/$PR_NUMBER/head:refs/remotes/vibeguard/pr"
+      - name: Scan commits, changes and PR body
+        env:
+          VIBEGUARD_POLICY: __VIBEGUARD_POLICY__
+          VIBEGUARD_REPORT: ${{ runner.temp }}/vibeguard-report.md
+          VIBEGUARD_PR_BODY: ${{ github.event.pull_request.body }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          API: ${{ github.server_url }}/api/v1/repos/${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          TOKEN: ${{ github.token }}
+        run: |
+          rc=0
+          sh .vibeguard/scan.sh "$BASE_SHA" refs/remotes/vibeguard/pr || rc=$?
+          if [ -s "$VIBEGUARD_REPORT" ]; then
+            id=$(curl -sf -H "Authorization: token $TOKEN" "$API/issues/$PR_NUMBER/comments?limit=100" |
+              jq -r '[.[] | select(.body | contains("vibeguard-report"))] | first | .id // empty' || true)
+            if [ -n "$id" ]; then
+              curl -sf -X PATCH -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+                -d "{\"body\": $(cat "$VIBEGUARD_REPORT.json")}" "$API/issues/comments/$id" >/dev/null
+            else
+              curl -sf -X POST -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+                -d "{\"body\": $(cat "$VIBEGUARD_REPORT.json")}" "$API/issues/$PR_NUMBER/comments" >/dev/null
+            fi
+            if [ "$VIBEGUARD_POLICY" = ban ]; then
+              curl -sf -X PATCH -H "Authorization: token $TOKEN" -H "Content-Type: application/json" \
+                -d '{"state": "closed"}' "$API/pulls/$PR_NUMBER"
+            fi
+          fi
+          exit "$rc"
