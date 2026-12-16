@@ -16,7 +16,7 @@ vibeguard:
   script:
     - export VIBEGUARD_PR_BODY="$CI_MERGE_REQUEST_DESCRIPTION"
     - rc=0
-    - sh .vibeguard/scan.sh "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" "$CI_COMMIT_SHA" || rc=$?
+    - sh .gitlab/vibeguard/scan.sh "origin/$CI_MERGE_REQUEST_TARGET_BRANCH_NAME" "$CI_COMMIT_SHA" || rc=$?
     - |
       if [ -s "$VIBEGUARD_REPORT" ] && [ -n "${VIBEGUARD_GITLAB_TOKEN:-}" ]; then
         API="$CI_API_V4_URL/projects/$CI_PROJECT_ID/merge_requests/$CI_MERGE_REQUEST_IID"

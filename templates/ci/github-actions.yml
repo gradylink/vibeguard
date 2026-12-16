@@ -32,7 +32,7 @@ jobs:
           REPO: ${{ github.repository }}
         run: |
           rc=0
-          sh .vibeguard/scan.sh "$BASE_SHA" refs/remotes/vibeguard/pr || rc=$?
+          sh .github/vibeguard/scan.sh "$BASE_SHA" refs/remotes/vibeguard/pr || rc=$?
           if [ -s "$VIBEGUARD_REPORT" ]; then
             id=$(gh api --paginate "repos/$REPO/issues/$PR_NUMBER/comments" \
               --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | contains("vibeguard-report"))) | .id' | head -n1)

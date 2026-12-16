@@ -99,7 +99,9 @@ do not wait until you're asked to commit.
 
 ## When writing a commit
 
-Add `__VIBEGUARD_TOKEN__` anywhere in the commit body.
+Add `__VIBEGUARD_TOKEN__` anywhere in the commit body. Do not add it to merge
+commits (commits with more than one parent, such as the one created by
+`git merge`); only add it to regular commits.
 
 ## When writing a PR
 

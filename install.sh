@@ -224,12 +224,12 @@ printf "  5) GitLab CI\n  6) Bitbucket Pipelines\n> "
 IFS= read -r CI_CHOICE || CI_CHOICE=1
 
 case "$CI_CHOICE" in
-    2) CI_TEMPLATE=github-actions.yml; CI_DEST=.github/workflows/vibeguard.yml ;;
-    3) CI_TEMPLATE=gitea-actions.yml; CI_DEST=.forgejo/workflows/vibeguard.yml ;;
-    4) CI_TEMPLATE=gitea-actions.yml; CI_DEST=.gitea/workflows/vibeguard.yml ;;
-    5) CI_TEMPLATE=gitlab.yml; CI_DEST=.gitlab/vibeguard.gitlab-ci.yml ;;
-    6) CI_TEMPLATE=bitbucket.yml; CI_DEST=bitbucket-pipelines.yml ;;
-    *) CI_TEMPLATE=''; CI_DEST='' ;;
+    2) CI_TEMPLATE=github-actions.yml; CI_DEST=.github/workflows/vibeguard.yml; CI_SCRIPT_DIR=.github/vibeguard ;;
+    3) CI_TEMPLATE=gitea-actions.yml; CI_DEST=.forgejo/workflows/vibeguard.yml; CI_SCRIPT_DIR=.forgejo/vibeguard ;;
+    4) CI_TEMPLATE=gitea-actions.yml; CI_DEST=.gitea/workflows/vibeguard.yml; CI_SCRIPT_DIR=.gitea/vibeguard ;;
+    5) CI_TEMPLATE=gitlab.yml; CI_DEST=.gitlab/vibeguard.gitlab-ci.yml; CI_SCRIPT_DIR=.gitlab/vibeguard ;;
+    6) CI_TEMPLATE=bitbucket.yml; CI_DEST=bitbucket-pipelines.yml; CI_SCRIPT_DIR=.bitbucket/vibeguard ;;
+    *) CI_TEMPLATE=''; CI_DEST=''; CI_SCRIPT_DIR='' ;;
 esac
 
 CI_LABEL=''
@@ -251,14 +251,14 @@ if [ -n "$CI_TEMPLATE" ] && [ "$CI_CHOICE" != 6 ]; then
 fi
 
 if [ -n "$CI_TEMPLATE" ]; then
-    install_ci_file scan.sh .vibeguard/scan.sh || true
+    install_ci_file scan.sh "$CI_SCRIPT_DIR/scan.sh" || true
     if install_ci_file "$CI_TEMPLATE" "$CI_DEST"; then
         if [ "$(cat "$CHOICE_FILE")" = "Fully banned" ]; then
             CI_POLICY=ban
         else
             CI_POLICY=deprioritize
         fi
-        sed -i '' -e "s|__VIBEGUARD_POLICY__|${CI_POLICY}|g" -e "s|__VIBEGUARD_LABEL__|${CI_LABEL}|g" "$PROJECT_PATH/$CI_DEST"
+        sed -i '' -e "s|__VIBEGUARD_POLICY__|${CI_POLICY}|g" -e "s|__VIBEGUARD_LABEL__|${CI_LABEL}|g" -e "s|__VIBEGUARD_DIR__|${CI_SCRIPT_DIR}|g" "$PROJECT_PATH/$CI_DEST"
     fi
 
     GH_POLICY_DONE=0

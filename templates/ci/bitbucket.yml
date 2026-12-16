@@ -25,7 +25,7 @@ pipelines:
               fi
             - command -v jq >/dev/null || (apt-get update -qq && apt-get install -y -qq jq)
             - rc=0
-            - sh .vibeguard/scan.sh "origin/$BITBUCKET_PR_DESTINATION_BRANCH" "$BITBUCKET_COMMIT" || rc=$?
+            - sh .bitbucket/vibeguard/scan.sh "origin/$BITBUCKET_PR_DESTINATION_BRANCH" "$BITBUCKET_COMMIT" || rc=$?
             - |
               if [ -s "$VIBEGUARD_REPORT" ] && [ -n "${VIBEGUARD_BITBUCKET_TOKEN:-}" ]; then
                 id=$(curl -sf -H "Authorization: Bearer $VIBEGUARD_BITBUCKET_TOKEN" "$API/comments?pagelen=100" |

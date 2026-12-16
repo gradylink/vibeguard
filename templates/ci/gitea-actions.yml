@@ -27,7 +27,7 @@ jobs:
           TOKEN: ${{ github.token }}
         run: |
           rc=0
-          sh .vibeguard/scan.sh "$BASE_SHA" refs/remotes/vibeguard/pr || rc=$?
+          sh __VIBEGUARD_DIR__/scan.sh "$BASE_SHA" refs/remotes/vibeguard/pr || rc=$?
           if [ -s "$VIBEGUARD_REPORT" ]; then
             id=$(curl -sf -H "Authorization: token $TOKEN" "$API/issues/$PR_NUMBER/comments?limit=100" |
               jq -r '[.[] | select(.body | contains("vibeguard-report"))] | first | .id // empty' || true)
