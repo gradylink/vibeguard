@@ -39,6 +39,12 @@ download() {
     fi
 }
 
+if [ ! -f "$0" ]; then
+    SELF=$(mktemp)
+    download "https://raw.githubusercontent.com/gradylink/vibeguard/main/install.sh" "$SELF"
+    exec bash "$SELF" "$@" </dev/tty
+fi
+
 SCRIPT_PATH=$(realpath -- "$0")
 SCRIPT_DIR=$(dirname -- "$SCRIPT_PATH")
 
