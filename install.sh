@@ -243,18 +243,67 @@ if [ -n "$CI_TEMPLATE" ]; then
         sed -i '' "s|__VIBEGUARD_POLICY__|${CI_POLICY}|g" "$PROJECT_PATH/$CI_DEST"
     fi
 
+    GH_POLICY_DONE=0
+    if [ "$CI_CHOICE" = 2 ] && command -v gh >/dev/null 2>&1 && gh auth status >/dev/null 2>&1; then
+        GH_REPO=$(cd "$PROJECT_PATH" && gh repo view --json nameWithOwner,visibility \
+            --jq 'select(.visibility == "PUBLIC") | .nameWithOwner' 2>/dev/null || true)
+        if [ -n "$GH_REPO" ]; then
+            printf "\nGitHub blocks pull_request_target on public repositories by default.\n"
+            printf "gh is installed and signed in. Allow it on %s now?\n" "$GH_REPO"
+            printf "This creates a repository Actions policy that allows only the\n"
+            printf "pull_request_target event, and only for %s. Other workflows are unaffected.\n" "$CI_DEST"
+            printf "  1) No, I'll do it myself\n  2) Yes, use gh\n> "
+            IFS= read -r GH_ANSWER || GH_ANSWER=1
+            if [ "$GH_ANSWER" = 2 ]; then
+                GH_POLICY_NAME="Allow pull_request_target (vibeguard)"
+                GH_POLICY_BODY=$(cat <<EOF
+{
+  "name": "$GH_POLICY_NAME",
+  "enforcement": "active",
+  "conditions": {
+    "workflow_path": { "include": ["$CI_DEST"], "exclude": [] }
+  },
+  "rules": [
+    {
+      "type": "restrict_action_events",
+      "parameters": { "allowed_events": ["pull_request_target"] }
+    }
+  ]
+}
+EOF
+)
+                GH_EXISTING=$(gh api "repos/$GH_REPO/actions/policies" \
+                    --jq ".policies[]? | select(.name == \"$GH_POLICY_NAME\") | .id" 2>/dev/null || true)
+                if [ -n "$GH_EXISTING" ]; then
+                    log INFO "The \"$GH_POLICY_NAME\" policy already exists on $GH_REPO"
+                    GH_POLICY_DONE=1
+                elif printf '%s' "$GH_POLICY_BODY" | gh api -X POST "repos/$GH_REPO/actions/policies" \
+                    -H "X-GitHub-Api-Version: 2026-03-10" --input - >/dev/null; then
+                    log INFO "Created the \"$GH_POLICY_NAME\" policy on $GH_REPO"
+                    GH_POLICY_DONE=1
+                else
+                    log WARN "gh could not create the policy (it needs admin access to the repository), follow the manual steps below"
+                fi
+            fi
+        fi
+    fi
+
     log INFO ""
     log INFO "CI setup steps:"
     case "$CI_CHOICE" in
         2)
             log INFO "  1. Commit and merge it into your default branch. The workflow uses"
             log INFO "     pull_request_target, which only runs from the default branch."
-            log INFO "  2. If your repository is public, GitHub blocks pull_request_target by"
-            log INFO "     default. To allow it, go to Settings > Actions > Policies (in the"
-            log INFO "     left sidebar, not the General page), create a policy that targets"
-            log INFO "     this repository, and under \"Restrict events\" allow"
-            log INFO "     pull_request_target. Details:"
-            log INFO "     https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution"
+            if [ "$GH_POLICY_DONE" = 1 ]; then
+                log INFO "  2. pull_request_target is already allowed on this repository."
+            else
+                log INFO "  2. If your repository is public, GitHub blocks pull_request_target by"
+                log INFO "     default. To allow it, go to Settings > Actions > Policies (in the"
+                log INFO "     left sidebar, not the General page), create a policy that targets"
+                log INFO "     this repository, and under \"Restrict events\" allow"
+                log INFO "     pull_request_target. Details:"
+                log INFO "     https://docs.github.com/en/actions/how-tos/administer/control-workflow-execution"
+            fi
             log INFO "  It only reads the PR's git history and never runs its code, so this is safe." ;;
         3|4)
             log INFO "  1. Enable Actions for the repository and make sure a runner is registered."
